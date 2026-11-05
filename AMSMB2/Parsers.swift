@@ -25,18 +25,16 @@ extension String {
 extension Array where Element == SMB2Share {
     init(_ client: SMB2Client, _ dataPtr: UnsafeMutableRawPointer?) throws {
         defer { smb2_free_data(client.context, dataPtr) }
-        let result = try dataPtr.unwrap().assumingMemoryBound(to: srvsvc_NetrShareEnum_rep.self).pointee
-        self = Array(result.ses.ShareInfo.Level1.Buffer.pointee)
-    }
-
-    init(_ ctr1: srvsvc_SHARE_INFO_1_carray) {
-        self = [srvsvc_SHARE_INFO_1](
-            UnsafeBufferPointer(start: ctr1.share_info_1, count: Int(ctr1.max_count))
-        ).map {
+        let reply = try dataPtr.unwrap().assumingMemoryBound(to: smb2_share_enum_reply.self).pointee
+        guard reply.level == SMB2_SHARE_INFO_1.rawValue, let info = reply.share_info.info_1 else {
+            self = []
+            return
+        }
+        self = UnsafeBufferPointer(start: info, count: Int(reply.entries_read)).map {
             SMB2Share(
-                name: .init(cString: $0.netname.utf8),
+                name: $0.netname.map { String(cString: $0) } ?? "",
                 props: .init(rawValue: $0.type),
-                comment: .init(cString: $0.remark.utf8)
+                comment: $0.remark.map { String(cString: $0) } ?? ""
             )
         }
     }

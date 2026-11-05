@@ -241,7 +241,12 @@ final class SMB2FileHandle: @unchecked Sendable {
                 tv_sec: .init(stat.smb2_ctime),
                 tv_usec: .init(stat.smb2_ctime_nsec / 1000)
             ),
-            file_attributes: attributes.rawValue
+            file_attributes: attributes.rawValue,
+            // Decode-only mirrors of the FILETIME values; the encoder reads the timevals above.
+            creation_time_raw: 0,
+            last_access_time_raw: 0,
+            last_write_time_raw: 0,
+            change_time_raw: 0
         )
         try setInfo(bfi, infoClass: .basic)
     }

@@ -31,26 +31,29 @@ let package = Package(
     targets: [
         .target(
             name: "libsmb2",
-            path: "Dependencies/libsmb2",
+            // The target root is `Dependencies` rather than the submodule itself so the module
+            // map can live in `Dependencies/headers` (see the comment there); the submodule's
+            // own module map references headers that no longer exist.
+            path: "Dependencies",
             exclude: [
-                "lib/CMakeLists.txt",
-                "lib/libsmb2.syms",
-                "lib/Makefile.am",
-                "lib/Makefile.AMIGA",
-                "lib/Makefile.AMIGA_AROS",
-                "lib/Makefile.AMIGA_OS3",
-                "lib/Makefile.PS3_PPU",
-                "lib/ps2",
+                "libsmb2/lib/CMakeLists.txt",
+                "libsmb2/lib/libsmb2.syms",
+                "libsmb2/lib/Makefile.am",
+                "libsmb2/lib/Makefile.AMIGA",
+                "libsmb2/lib/Makefile.AMIGA_AROS",
+                "libsmb2/lib/Makefile.AMIGA_OS3",
+                "libsmb2/lib/Makefile.PS3_PPU",
+                "libsmb2/lib/ps2",
+                "libsmb2/lib/dreamcast",
             ],
             sources: [
-                "lib",
+                "libsmb2/lib",
             ],
-            publicHeadersPath: "include",
+            publicHeadersPath: "headers",
             cSettings: [
-                .headerSearchPath("include"),
-                .headerSearchPath("include/apple"),
-                .headerSearchPath("include/smb2"),
-                .headerSearchPath("lib"),
+                .headerSearchPath("libsmb2/include/apple"),
+                .headerSearchPath("libsmb2/include/smb2"),
+                .headerSearchPath("libsmb2/lib"),
                 .define("_U_", to: "__attribute__((unused))"),
                 .define("HAVE_CONFIG_H", to: "1"),
             ],

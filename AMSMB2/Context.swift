@@ -87,7 +87,10 @@ extension SMB2Client {
     }
     
     var isActive: Bool {
-        (try? smb2_context_active(context.unwrap())) == 1 && fileDescriptor.isValidSocket
+        // libsmb2 (since 565460de, 2026-10-31) keeps only server-accepted contexts on its
+        // global active list, so `smb2_context_active` is always 0 for a client context.
+        // A client context is live while it exists and still owns a socket.
+        context != nil && fileDescriptor.isValidSocket
     }
     
     var timeout: TimeInterval {
@@ -279,7 +282,7 @@ extension SMB2Client {
 extension SMB2Client {
     func shareEnum() throws -> [SMB2Share] {
         try async_await(dataHandler: [SMB2Share].init) { context, cbPtr -> Int32 in
-            smb2_share_enum_async(context, SHARE_INFO_1, SMB2Client.generic_handler, cbPtr)
+            smb2_share_enum_async(context, SMB2_SHARE_INFO_1, SMB2Client.generic_handler, cbPtr)
         }.data
     }
 
@@ -618,11 +621,11 @@ struct ShareProperties: RawRepresentable {
     }
 
     var isTemporary: Bool {
-        rawValue & UInt32(bitPattern: SHARE_TYPE_TEMPORARY) != 0
+        rawValue & UInt32(bitPattern: SMB2_SHARE_TYPE_TEMPORARY) != 0
     }
 
     var isHidden: Bool {
-        rawValue & SHARE_TYPE_HIDDEN != 0
+        rawValue & SMB2_SHARE_TYPE_HIDDEN != 0
     }
 }
 

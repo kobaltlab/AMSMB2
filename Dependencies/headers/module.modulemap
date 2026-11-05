@@ -1,0 +1,25 @@
+// AMSMB2-owned module map for the libsmb2 submodule.
+//
+// Upstream's include/module.modulemap still lists the DCE-RPC headers, which libsmb2 moved
+// out to libdcerpc/ on 2026-07-29, so it no longer builds as a SwiftPM public-headers
+// module. The symlinks next to this file expose the submodule's headers under the same
+// layout (<smb2/...>, apple/config.h) so nothing else has to change.
+module SMB2 [system] [extern_c] {
+    module LibSMB2 {
+        header "apple/config.h"
+        header "smb2/smb2-errors.h"
+        header "smb2/smb2.h"
+        header "smb2/libsmb2.h"
+        header "smb2/libsmb2-share-enum.h"
+    }
+
+    module Internal {
+        header "libsmb2-private.h"
+    }
+
+    explicit module Raw {
+        header "smb2/libsmb2-raw.h"
+    }
+
+    export SMB2
+}
