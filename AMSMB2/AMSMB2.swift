@@ -235,7 +235,8 @@ public class SMB2Manager: NSObject, NSSecureCoding, Codable, NSCopying, CustomRe
 
      - Parameters:
        - name: Share name to connect.
-       - encrypted: Enables SMB3 encryption if `true`, it fails with error in case server does not support encryption.
+       - encrypted: Requires SMB3 encryption if `true`, it fails with error in case server does not support encryption.
+           When `false` (the default) encryption is still advertised and used automatically if the server or share requires it.
        - completionHandler: closure will be run after enumerating is completed.
      */
     open func connectShare(
@@ -264,7 +265,8 @@ public class SMB2Manager: NSObject, NSSecureCoding, Codable, NSCopying, CustomRe
 
      - Parameters:
        - name: Share name to connect.
-       - encrypted: Enables SMB3 encryption if `true`, it fails with error in case server does not support encryption.
+       - encrypted: Requires SMB3 encryption if `true`, it fails with error in case server does not support encryption.
+           When `false` (the default) encryption is still advertised and used automatically if the server or share requires it.
      */
     open func connectShare(name: String, encrypted: Bool = false) async throws {
         try await withCheckedThrowingContinuation { continuation in
@@ -1429,7 +1431,18 @@ extension SMB2Manager {
     private func initClient(_ client: SMB2Client, encrypted: Bool) {
         client.securityMode = [.enabled]
         client.authentication = .ntlmSsp
-        client.seal = encrypted
+        // Only *require* sealing when asked. `smb2_set_seal(ctx, 0)` is not a no-op
+        // since libsmb2 e8a7194 (2026-07): it selects SMB2_SEAL_NONE, which stops the
+        // negotiate request from advertising SMB2_GLOBAL_CAP_ENCRYPTION and disables
+        // the tree-connect auto-seal, so a share that *requires* encryption (macOS
+        // File Sharing "sealed", Windows EncryptData) rejects the tree connect
+        // ("client doesn't support sealing" → access denied). Leaving the context at
+        // its SMB2_SEAL_MAYBE default advertises encryption and seals only when the
+        // server or share demands it, which is what every libsmb2 before the
+        // tri-state did unconditionally.
+        if encrypted {
+            client.seal = true
+        }
 
         client.domain = _domain
         client.workstation = _workstation
