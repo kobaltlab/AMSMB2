@@ -43,6 +43,7 @@ let package = Package(
                 "libsmb2/lib/Makefile.AMIGA_AROS",
                 "libsmb2/lib/Makefile.AMIGA_OS3",
                 "libsmb2/lib/Makefile.PS3_PPU",
+                "libsmb2/lib/sources.cmake",
                 "libsmb2/lib/ps2",
                 "libsmb2/lib/dreamcast",
             ],

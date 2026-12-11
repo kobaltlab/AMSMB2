@@ -35,7 +35,9 @@ final class SMB2Directory: Collection {
     }
     
     func makeIterator() -> AnyIterator<smb2dirent> {
-        let context = client.context
+        // A destroyed context has freed every directory handle opened on it (libsmb2
+        // aa94c55 sweeps them in smb2_destroy_context), so `handle` is dangling then.
+        guard let context = client.context else { return AnyIterator { nil } }
         smb2_rewinddir(context, handle)
         return AnyIterator { [handle] in
             smb2_readdir(context, handle)?.pointee
@@ -51,7 +53,7 @@ final class SMB2Directory: Collection {
     }
 
     var count: Int {
-        let context = client.context
+        guard let context = client.context else { return 0 }
         let currentPos = smb2_telldir(context, handle)
         defer {
             smb2_seekdir(context, handle, currentPos)
