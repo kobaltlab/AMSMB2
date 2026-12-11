@@ -54,12 +54,23 @@ extension RawRepresentable where RawValue == UInt16 {
     }
 }
 
+/// `userInfo` key of a thrown `POSIXError` holding the server's NT status (`NSNumber`,
+/// e.g. 0xC000006D STATUS_LOGON_FAILURE) when the failure came from an SMB reply.
+/// Several statuses share one errno, so this is what tells them apart.
+public let SMB2NTStatusErrorKey = "AMSMB2NTStatus"
+
 extension POSIXError {
-    static func throwIfError<Number: SignedInteger>(_ result: Number, description: String?) throws {
+    static func throwIfError<Number: SignedInteger>(
+        _ result: Number, description: String?, ntStatus: UInt32? = nil
+    ) throws {
         guard result < 0 else { return }
         let errno = Errno(rawValue: CInt(-result))
         let errorDesc = description.map { "Error code \(errno): \($0)" }
-        throw POSIXError(errno, description: errorDesc)
+        var userInfo: [String: Any] = [NSLocalizedDescriptionKey: errorDesc ?? errno.description]
+        if let ntStatus, ntStatus != 0 {
+            userInfo[SMB2NTStatusErrorKey] = NSNumber(value: ntStatus)
+        }
+        throw POSIXError(.init(errno), userInfo: userInfo)
     }
     
     public init(_ code: Errno, description: String?) {

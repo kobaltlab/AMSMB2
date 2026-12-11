@@ -243,9 +243,11 @@ extension SMB2Client {
     func service(revents: Int32) throws {
         let result = smb2_service(context, revents)
         if result < 0 {
+            // Read the message before the context (which owns it) is destroyed.
+            let description = errorString
             smb2_destroy_context(context)
             context = nil
-            try POSIXError.throwIfError(result, description: errorString)
+            try POSIXError.throwIfError(result, description: description)
         }
     }
 }
@@ -387,6 +389,10 @@ extension SMB2Client {
     private class CBData {
         var result: Int32 = .init(NTStatus.success.rawValue)
         var isFinished: Bool = false
+        /// libsmb2's message and NT status for a failed command, captured in the callback
+        /// because the context may be closed or destroyed by the time the caller throws.
+        var errorDescription: String?
+        var ntStatus: UInt32?
         var dataHandler: ((UnsafeMutableRawPointer?) -> Void)?
         var status: NTStatus {
             NTStatus(rawValue: result)
@@ -458,16 +464,33 @@ extension SMB2Client {
                 continue
             }
             
-            try service(revents: Int32(pfd.revents))
+            do {
+                try service(revents: Int32(pfd.revents))
+            } catch {
+                // A failed session setup or tree connect closes the connection and then
+                // reports its status, after which smb2_service() fails too. The command's
+                // own result is the one that explains what happened, so keep it.
+                if cb.isFinished { return }
+                throw error
+            }
         }
     }
 
     static let generic_handler: smb2_command_cb = { smb2, status, command_data, cbdata in
         do {
-            guard try smb2.unwrap().pointee.fd > 0 else { return }
+            let smb2 = try smb2.unwrap()
+            // Tearing a context down closes its socket and then completes every queued
+            // command with SMB2_STATUS_SHUTDOWN; those may belong to calls that already gave
+            // up, so their callback data must not be touched. Other callbacks without a
+            // socket must get through: libsmb2 closes the connection *before* reporting a
+            // failed session setup or tree connect, and dropping that report turned
+            // "no such share" and "wrong password" alike into a bare EPERM.
+            if smb2.pointee.fd <= 0, UInt32(bitPattern: status) == SMB2_STATUS_SHUTDOWN { return }
             let cbdata = try cbdata.unwrap().bindMemory(to: CBData.self, capacity: 1).pointee
             if NTStatus(rawValue: status) != .success {
                 cbdata.result = status
+                cbdata.errorDescription = smb2_get_error(smb2).map(String.init(cString:))
+                cbdata.ntStatus = UInt32(bitPattern: Int32(smb2_get_nterror(smb2)))
             }
             cbdata.dataHandler?(command_data)
             cbdata.isFinished = true
@@ -510,7 +533,9 @@ extension SMB2Client {
             try wait_for_reply(&cb)
             let cbResult = cb.result
             
-            try POSIXError.throwIfError(cbResult, description: errorString)
+            try POSIXError.throwIfError(
+                cbResult, description: cb.errorDescription ?? errorString, ntStatus: cb.ntStatus
+            )
             if let error = dataHandlerError { throw error }
             return try (cbResult, resultData.unwrap())
         }
